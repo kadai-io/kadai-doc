@@ -53,5 +53,5 @@ The following additional security parameters can be configured in the ```applica
 
 | Parameter  | Description                                                                                                                                                                                            | Sample Value | Optional |
 |------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|----------|               
-| devMode    | When using frontend with devMode set to true and enableCsrf to false, you will be automatically logged in as admin. The default value is false.                                                        | false        | true     |
+| devMode    | With devMode set to true and enableCsrf to false, the frontend started with `yarn start` is logged in as admin automatically. A built frontend sends no credentials. The default value is false.       | false        | true     |
 | enableCsrf | This property enables the support of CSRF tokens. This will not work together with devMode. You need to set it to false in order to use Basic Auth, for example in Postman.The default value is false. | true         | true     |

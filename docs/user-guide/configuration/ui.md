@@ -31,6 +31,9 @@ Here is an example:
 In this case, KADAI is deployed on localhost, port 8080 using the context root `/kadai`.
 The default environment-information.json file can be found in our GitHub repository [here](https://github.com/kadai-io/kadai/blob/master/web/src/environments/data-sources/environment-information.json).
 
+If the REST Service runs on another origin than the UI, allow that origin in the `connect-src`
+directive of your Content Security Policy, see [Content Security Policy for the Web UI](security.md#content-security-policy-for-the-web-ui).
+
 ## UI Customization
 
 Some KADAI UI elements, such as custom properties,

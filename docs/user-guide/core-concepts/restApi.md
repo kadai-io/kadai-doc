@@ -22,4 +22,30 @@ and returns them sorted by the key of their Classification:
 GET http://localhost:8080/kadai/api/v1/tasks?state=READY&sort-by=CLASSIFICATION_KEY
 ```
 
+## Errors
+
+If a request fails, the response body describes the error:
+
+```json
+{
+  "error": {
+    "key": "INVALID_ARGUMENT",
+    "messageVariables": {
+      "entity": "Task",
+      "field": "name",
+      "maxLength": 255,
+      "lengthUnit": "CHARACTERS"
+    }
+  },
+  "status": 400,
+  "exception": "io.kadai.common.api.exceptions.InvalidFieldLengthException",
+  "message": "The value of field 'name' of Task exceeds its maximum length of 255 characters.",
+  "path": "/kadai/api/v1/tasks"
+}
+```
+
+Use the `key` and the `messageVariables` of the `error` to react to an error or to show a message to users.
+Responses with a status of `5xx` (server errors) contain neither the exception nor its message, so they do not reveal internal details such as SQL statements.
+Their `exception` is `null` and their `message` is a generic text. KADAI logs the full exception on the server.
+
 The full documentation of the REST-API can be found [here](https://kadai-io.azurewebsites.net/kadai/swagger-ui/index.html).

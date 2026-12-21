@@ -23,6 +23,27 @@ Example Postgres:
 CREATE DATABASE <databaseName> WITH ENCODING 'UTF8' LC_COLLATE='de_DE.UTF-8';
 ```
 
+### Length of values
+
+KADAI checks every value that a client can set against the length of the database column it is stored in, before anything is written.
+A value that is too long is rejected with an `InvalidFieldLengthException`, which is an `InvalidArgumentException` with the error key `INVALID_ARGUMENT`.
+Its message variables name the `entity` (e.g. `Task`), the `field` (e.g. `name`), its `maxLength` and the `lengthUnit` the length is measured in.
+The REST API answers such a request with `400 Bad Request`.
+
+The length is measured the way the database measures it:
+
+| Database   | `lengthUnit`  | Measured as                                 |
+|------------|---------------|---------------------------------------------|
+| H2         | `CHARACTERS`  | UTF-16 code units (Java `String.length()`)  |
+| PostgreSQL | `CHARACTERS`  | characters (Unicode code points)            |
+| Db2        | `UTF8_BYTES`  | bytes of the value's UTF-8 encoding         |
+
+:::note[Db2 counts bytes]
+KADAI assumes that the Db2 database is created with the UTF-8 code set, as in the example above, and with the default string units.
+Then a `VARCHAR(n)` column holds `n` **bytes**, so a value of 255 characters with umlauts does not fit into a `VARCHAR(255)` column.
+If your database uses character based string units (`CODEUNITS32`), the check is stricter than the database itself.
+:::
+
 ### DataSource
 
 KADAI connects to the database via a DataSource. It does not support XADataSources for connections to databases. The DataSource can be specified during the creation of KadaiConfiguration. For example, as following:

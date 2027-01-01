@@ -193,9 +193,6 @@ kadai.schemaName=KADAI
 ########spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
 ####### property that control rest api security deploy use true for no security.
 devMode=true
-# CSRF protection: state-changing requests of a browser session need the token of the XSRF-TOKEN cookie
-# in the X-XSRF-TOKEN header. Requests with Basic auth credentials need no token.
-enableCsrf=true
 # Comma-separated origins of other web applications whose pages may call the REST API with the session
 # of the user, e.g. https://portal.example.com. Only exact origins, no patterns. Leave it empty if only
 # the UI served by this application uses the REST API.
@@ -559,7 +556,6 @@ import org.springframework.ldap.core.support.BaseLdapPathContextSource;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.ldap.LdapPasswordComparisonAuthenticationManagerFactory;
@@ -588,7 +584,6 @@ public class BootWebSecurityConfigurer {
   private final String ldapGroupSearchFilter;
 
   private final boolean devMode;
-  private final boolean enableCsrf;
 
   public BootWebSecurityConfigurer(
       @Value("${kadai.ldap.serverUrl:ldap://localhost:10389}") String ldapServerUrl,
@@ -596,9 +591,7 @@ public class BootWebSecurityConfigurer {
       @Value("${kadai.ldap.userDnPatterns:uid={0},cn=users}") String ldapUserDnPatterns,
       @Value("${kadai.ldap.groupSearchBase:cn=groups}") String ldapGroupSearchBase,
       @Value("${kadai.ldap.groupSearchFilter:uniqueMember={0}}") String ldapGroupSearchFilter,
-      @Value("${enableCsrf:true}") boolean enableCsrf,
       @Value("${devMode:false}") boolean devMode) {
-    this.enableCsrf = enableCsrf;
     this.ldapServerUrl = ldapServerUrl;
     this.ldapBaseDn = ldapBaseDn;
     this.ldapGroupSearchBase = ldapGroupSearchBase;
@@ -627,18 +620,16 @@ public class BootWebSecurityConfigurer {
         .addFilter(jaasApiIntegrationFilter())
         .addFilterAfter(new SpringSecurityToJaasFilter(), JaasApiIntegrationFilter.class);
 
-    if (enableCsrf) {
-      CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-      csrfTokenRepository.setCookiePath("/");
-      http.csrf(
-              csrf ->
-                  csrf.csrfTokenRepository(csrfTokenRepository)
-                      .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-                      .ignoringRequestMatchers(BootWebSecurityConfigurer::isBasicAuthRequest))
-          .addFilterAfter(new CsrfCookieFilter(), SpringSecurityToJaasFilter.class);
-    } else {
-      http.csrf(AbstractHttpConfigurer::disable);
-    }
+    // State-changing requests of a browser session need the token of the XSRF-TOKEN cookie in the
+    // X-XSRF-TOKEN header.
+    CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+    csrfTokenRepository.setCookiePath("/");
+    http.csrf(
+            csrf ->
+                csrf.csrfTokenRepository(csrfTokenRepository)
+                    .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                    .ignoringRequestMatchers(BootWebSecurityConfigurer::isBasicAuthRequest))
+        .addFilterAfter(new CsrfCookieFilter(), SpringSecurityToJaasFilter.class);
 
     if (devMode) {
       http.headers(

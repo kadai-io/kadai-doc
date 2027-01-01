@@ -54,7 +54,6 @@ The following additional security parameters can be configured in the ```applica
 | Parameter  | Description                                                                                                                                                                                            | Sample Value | Optional |
 |------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|----------|               
 | devMode | For local development only. The login page is turned off and requests need Basic auth credentials; the development server of the UI (`yarn start`) adds those of the example user `admin`. The default value is false. | false | true |
-| enableCsrf | Turns on the protection against CSRF attacks: state-changing requests of a browser session need a CSRF token. Requests with Basic auth credentials, for example from Postman, need no token. The default value is true. | true | true |
 | kadai.cors.allowed-origins | Comma-separated list of the origins of other web applications whose pages may call the REST API with the session of the user. Only exact origins, no wildcard or patterns. Empty by default, which is right if only the UI served by the same application uses the REST API. | https://portal.example.com | true |
 | server.servlet.session.cookie.same-site | Spring Boot property for the `SameSite` attribute of the session cookie. The example application sets it to `lax`. | lax | true |
 
@@ -72,7 +71,7 @@ by your own Spring Security configuration. We recommend these settings. The exam
 Up to KADAI 12.2, the example application and the
 [getting started guide](../getting-started/exampleSpringBoot.md) allowed every origin to send requests with the
 credentials of the user (`addAllowedOriginPattern("*")` together with `setAllowCredentials(true)`) and had the CSRF
-protection turned off. If your application is based on them, check your copies of `ExampleWebSecurityConfig`,
+protection turned off (`enableCsrf=false`). If your application is based on them, check your copies of `ExampleWebSecurityConfig`,
 `BootWebSecurityConfigurer` and `application.properties`. Updating KADAI does not change them.
 
 :::
@@ -98,6 +97,8 @@ sure that Spring sees the original host and scheme (`X-Forwarded-Host`, `X-Forwa
 `server.forward-headers-strategy`). Otherwise, it takes the requests of your own UI for requests from another origin.
 
 ### Turn on the CSRF protection
+
+The example application always protects against CSRF attacks. The former property `enableCsrf` no longer exists.
 
 The KADAI UI supports the CSRF protection of Spring Security: it reads the token from the `XSRF-TOKEN` cookie and sends
 it in the `X-XSRF-TOKEN` header. Use a `CookieCsrfTokenRepository` whose cookie can be read by JavaScript, together with

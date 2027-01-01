@@ -193,8 +193,14 @@ kadai.schemaName=KADAI
 ########spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
 ####### property that control rest api security deploy use true for no security.
 devMode=true
-# This property enables the support of XSRF tokens. This will not work together with devMode.
-enableCsrf=false
+# CSRF protection: state-changing requests of a browser session need the token of the XSRF-TOKEN cookie
+# in the X-XSRF-TOKEN header. Requests with Basic auth credentials need no token.
+enableCsrf=true
+# Comma-separated origins whose pages may call the REST API with the session of the user, e.g. a UI on
+# another origin: https://ui.example.com. Leave it empty if the UI is served by this application.
+kadai.cors.allowed-origins=
+# Browsers don't send the session cookie with cross-site subrequests and form posts.
+server.servlet.session.cookie.same-site=lax
 # The embedded LDAP server is added in step 6. Disable its health check until then.
 management.health.ldap.enabled=false
 ####### property that control if the database is cleaned and sample data is generated
@@ -536,6 +542,7 @@ package com.example.demo.security;
 import static io.kadai.common.rest.ldap.LdapConfiguration.KADAI_LDAP_CONTEXT_SOURCE;
 
 import io.kadai.common.rest.SpringSecurityToJaasFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -543,7 +550,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.ldap.core.ContextSource;
 import org.springframework.ldap.core.support.BaseLdapPathContextSource;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -562,6 +571,7 @@ import org.springframework.security.ldap.DefaultSpringSecurityContextSource;
 import org.springframework.security.ldap.userdetails.DefaultLdapAuthoritiesPopulator;
 import org.springframework.security.ldap.userdetails.LdapAuthoritiesPopulator;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.jaasapi.JaasApiIntegrationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -585,7 +595,7 @@ public class BootWebSecurityConfigurer {
       @Value("${kadai.ldap.userDnPatterns:uid={0},cn=users}") String ldapUserDnPatterns,
       @Value("${kadai.ldap.groupSearchBase:cn=groups}") String ldapGroupSearchBase,
       @Value("${kadai.ldap.groupSearchFilter:uniqueMember={0}}") String ldapGroupSearchFilter,
-      @Value("${enableCsrf:false}") boolean enableCsrf,
+      @Value("${enableCsrf:true}") boolean enableCsrf,
       @Value("${devMode:false}") boolean devMode) {
     this.enableCsrf = enableCsrf;
     this.ldapServerUrl = ldapServerUrl;
@@ -606,6 +616,13 @@ public class BootWebSecurityConfigurer {
                     .requestMatchers(HttpMethod.GET, "/docs/**")
                     .permitAll())
         .cors(Customizer.withDefaults())
+        // Answer with a plain 401 instead of a "WWW-Authenticate: Basic" challenge. On a challenge,
+        // browsers ask for credentials, cache them and add them to every later request, including
+        // forged ones. The CSRF exemption of Basic auth requests below relies on this.
+        .httpBasic(
+            httpBasic ->
+                httpBasic.authenticationEntryPoint(
+                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
         .addFilter(jaasApiIntegrationFilter())
         .addFilterAfter(new SpringSecurityToJaasFilter(), JaasApiIntegrationFilter.class);
 
@@ -615,10 +632,17 @@ public class BootWebSecurityConfigurer {
       http.csrf(
               csrf ->
                   csrf.csrfTokenRepository(csrfTokenRepository)
-                      .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+                      .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                      .ignoringRequestMatchers(BootWebSecurityConfigurer::isBasicAuthRequest))
           .addFilterAfter(new CsrfCookieFilter(), SpringSecurityToJaasFilter.class);
+      if (devMode) {
+        http.csrf(
+            csrf ->
+                csrf.ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults().matcher("/h2-console/**")));
+      }
     } else {
-      http.csrf(AbstractHttpConfigurer::disable).httpBasic(Customizer.withDefaults());
+      http.csrf(AbstractHttpConfigurer::disable);
     }
 
     if (devMode) {
@@ -686,6 +710,17 @@ public class BootWebSecurityConfigurer {
     SimpleAuthorityMapper grantedAuthoritiesMapper = new SimpleAuthorityMapper();
     grantedAuthoritiesMapper.setPrefix("");
     return grantedAuthoritiesMapper;
+  }
+
+  /**
+   * Requests with Basic auth credentials need no CSRF token: API clients set the header themselves.
+   * A foreign web page cannot do that, because the {@code Authorization} header needs a CORS
+   * preflight, and browsers do not add it on their own as long as the application never sends a
+   * Basic auth challenge.
+   */
+  private static boolean isBasicAuthRequest(HttpServletRequest request) {
+    String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+    return authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6);
   }
 
   protected JaasApiIntegrationFilter jaasApiIntegrationFilter() {
@@ -797,13 +832,17 @@ final class SpaCsrfTokenRequestHandler extends CsrfTokenRequestAttributeHandler 
 
 ### Step 8: Add ExampleWebSecurityConfig.java
 
-ExampleWebSecurityConfig specifies beans that are used for authorization by spring.
+ExampleWebSecurityConfig specifies which other origins may call the REST API from a browser. By default, there are none:
+a UI that is served by this application needs no CORS configuration. See
+[CORS, CSRF and Session Cookie](../configuration/security.md#cors-csrf-and-session-cookie) for the details.
 Create ```ExampleWebSecurityConfig.java``` in the ```security``` package and copy following content
 there:
 
 ```java title="src/main/java/com/example/demo/security/ExampleWebSecurityConfig.java"
 package com.example.demo.security;
 
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.cors.CorsConfiguration;
@@ -813,14 +852,27 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 public class ExampleWebSecurityConfig {
 
+  private final List<String> allowedOrigins;
+
+  public ExampleWebSecurityConfig(
+      @Value("${kadai.cors.allowed-origins:}") List<String> allowedOrigins) {
+    this.allowedOrigins = allowedOrigins;
+  }
+
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     final UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    if (allowedOrigins.isEmpty()) {
+      // No Access-Control-* headers are sent, so browsers keep the responses from other origins.
+      return source;
+    }
     CorsConfiguration config = new CorsConfiguration();
     config.setAllowCredentials(true);
-    config.addAllowedOriginPattern("*");
+    config.setAllowedOrigins(allowedOrigins);
     config.addAllowedHeader("*");
     config.addAllowedMethod("*");
+    // Fail on startup instead of on the first request if the wildcard "*" is configured.
+    config.validateAllowCredentials();
     source.registerCorsConfiguration("/**", config);
     return source;
   }

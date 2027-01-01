@@ -399,7 +399,6 @@ Last, start the adapter.
    You have to authenticate yourself using Basic Auth: 
    In Postman, go to the "Authorization" tab. 
    There, select `basicAuth` and type `admin` as user and `admin` as password. 
-   Make sure `enableCsrf` is set to false in the `application.properties` of the KADAI application.
 
    The response to the request should look like this:
 

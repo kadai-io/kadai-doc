@@ -196,8 +196,9 @@ devMode=true
 # CSRF protection: state-changing requests of a browser session need the token of the XSRF-TOKEN cookie
 # in the X-XSRF-TOKEN header. Requests with Basic auth credentials need no token.
 enableCsrf=true
-# Comma-separated origins whose pages may call the REST API with the session of the user, e.g. a UI on
-# another origin: https://ui.example.com. Leave it empty if the UI is served by this application.
+# Comma-separated origins of other web applications whose pages may call the REST API with the session
+# of the user, e.g. https://portal.example.com. Only exact origins, no patterns. Leave it empty if only
+# the UI served by this application uses the REST API.
 kadai.cors.allowed-origins=
 # Browsers don't send the session cookie with cross-site subrequests and form posts.
 server.servlet.session.cookie.same-site=lax
@@ -635,12 +636,6 @@ public class BootWebSecurityConfigurer {
                       .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                       .ignoringRequestMatchers(BootWebSecurityConfigurer::isBasicAuthRequest))
           .addFilterAfter(new CsrfCookieFilter(), SpringSecurityToJaasFilter.class);
-      if (devMode) {
-        http.csrf(
-            csrf ->
-                csrf.ignoringRequestMatchers(
-                    PathPatternRequestMatcher.withDefaults().matcher("/h2-console/**")));
-      }
     } else {
       http.csrf(AbstractHttpConfigurer::disable);
     }
@@ -655,7 +650,15 @@ public class BootWebSecurityConfigurer {
                       .permitAll()
                       .anyRequest()
                       .fullyAuthenticated())
-          .logout(logout -> logout.logoutSuccessUrl("http://localhost:4200/#").permitAll());
+          .logout(
+              logout ->
+                  logout
+                      // The UI logs out with a GET request, too. With CSRF protection, Spring
+                      // Security accepts only POST by default.
+                      .logoutRequestMatcher(
+                          PathPatternRequestMatcher.withDefaults().matcher("/logout"))
+                      .logoutSuccessUrl("http://localhost:4200/#")
+                      .permitAll());
     } else {
       addLoginPageConfiguration(http);
     }
@@ -712,12 +715,10 @@ public class BootWebSecurityConfigurer {
     return grantedAuthoritiesMapper;
   }
 
-  /**
-   * Requests with Basic auth credentials need no CSRF token: API clients set the header themselves.
-   * A foreign web page cannot do that, because the {@code Authorization} header needs a CORS
-   * preflight, and browsers do not add it on their own as long as the application never sends a
-   * Basic auth challenge.
-   */
+  // Requests with Basic auth credentials need no CSRF token: API clients set the header themselves.
+  // A foreign web page cannot do that, because the Authorization header needs a CORS preflight.
+  // Browsers do not add it on their own as long as neither this application nor a proxy in front of
+  // it sends a Basic auth challenge. Remove the exemption if a proxy does or if it adds the header.
   private static boolean isBasicAuthRequest(HttpServletRequest request) {
     String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
     return authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6);

@@ -55,7 +55,7 @@ The following additional security parameters can be configured in the ```applica
 |------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|----------|               
 | devMode | For local development only. The login page is turned off and requests need Basic auth credentials; the development server of the UI (`yarn start`) adds those of the example user `admin`. The default value is false. | false | true |
 | enableCsrf | Turns on the protection against CSRF attacks: state-changing requests of a browser session need a CSRF token. Requests with Basic auth credentials, for example from Postman, need no token. The default value is true. | true | true |
-| kadai.cors.allowed-origins | Comma-separated list of other origins whose pages may call the REST API with the session of the user. The wildcard `*` is not allowed. Empty by default, which is right if the UI is served by the same application. | https://ui.example.com | true |
+| kadai.cors.allowed-origins | Comma-separated list of the origins of other web applications whose pages may call the REST API with the session of the user. Only exact origins, no wildcard or patterns. Empty by default, which is right if only the UI served by the same application uses the REST API. | https://portal.example.com | true |
 | server.servlet.session.cookie.same-site | Spring Boot property for the `SameSite` attribute of the session cookie. The example application sets it to `lax`. | lax | true |
 
 These properties, except for the last one, are read by the classes of the example application
@@ -79,14 +79,19 @@ protection turned off. If your application is based on them, check your copies o
 
 ### Allow only known origins (CORS)
 
-If your application serves the UI itself, it needs no CORS configuration. If the UI or another web application calls the
-REST API from another origin, allow exactly this origin and never the wildcard:
+If your application serves the UI itself, it needs no CORS configuration. If the pages of another web application call the
+REST API, allow exactly the origin of this application and never the wildcard:
 
 ```java
 CorsConfiguration config = new CorsConfiguration();
 config.setAllowCredentials(true);
-config.setAllowedOrigins(List.of("https://ui.example.com"));
+config.setAllowedOrigins(List.of("https://portal.example.com"));
 ```
+
+CORS alone does not make such calls work with the session of the user: the page has to send its requests with
+credentials, with `SameSite=Lax` it has to be on the same site as KADAI (e.g. both below `example.com`), and
+state-changing requests need the [CSRF token](#turn-on-the-csrf-protection). The KADAI UI itself does not send cookies
+to another origin. Serve the UI and the REST API from the same origin, e.g. with a reverse proxy.
 
 Once origins are configured, Spring rejects requests from every other origin with `403`. Behind a reverse proxy, make
 sure that Spring sees the original host and scheme (`X-Forwarded-Host`, `X-Forwarded-Proto` and the property
@@ -103,9 +108,11 @@ Other clients that work with a session have to send the token as well. Without a
 (`POST`, `PUT`, `PATCH`, `DELETE`) is rejected with `403`.
 
 The example application exempts requests with Basic auth credentials, so that scripts and tools like Postman work
-without a token. If you do the same, your application must not answer with a `WWW-Authenticate: Basic` header. Browsers
-react to it by asking for credentials, which they then add to every request, including forged ones. The example
-application therefore sets an `HttpStatusEntryPoint` for Basic auth, which answers with a plain `401`.
+without a token. If you do the same, neither your application nor a proxy in front of it may answer with a
+`WWW-Authenticate: Basic` header. Browsers react to it by asking for credentials, which they then add to every request,
+including forged ones. The example application therefore sets an `HttpStatusEntryPoint` for Basic auth, which answers
+with a plain `401`. Don't use the exemption if a proxy in front of KADAI asks for Basic auth or adds the
+`Authorization` header itself.
 
 If you use Swagger UI, set `springdoc.swagger-ui.csrf.enabled=true` so that it sends the token, too.
 

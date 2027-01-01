@@ -22,6 +22,8 @@ The Services can be found in`` io.kadai.task.api``,
 The corresponding queries can be also found in these packages.
 They are called TaskQuery, ClassificationQuery and WorkbasketQuery.
 
+Free text of the entities, such as the name of a Task, is not escaped. Escape it where you output it, see [Free Text Is Untrusted](../configuration/security.md#free-text-is-untrusted).
+
 ## The core of the Java-API 
 
 Below is the diagram that shows different packages that make up the Java-API of KADAI.

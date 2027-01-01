@@ -38,6 +38,27 @@ kadai.roles.monitor=monitor | cn=monitor-users,cn=groups,OU=Test,O=KADAI
 kadai.roles.task_admin=taskadmin
 ```
 
+## Free Text Is Untrusted
+
+Names, descriptions, notes, comments, custom attributes, callback info and similar values can be entered by
+any user with the necessary permissions, or passed on by a connected system, for example a Task name that is
+taken from the subject of an e-mail. KADAI treats these values as plain text. It neither escapes nor rejects
+markup in them: the Java API and the REST API return `<b>Invoice</b>` exactly as it was entered.
+
+The KADAI UI shows free text as text. If you use the Java API or the REST API in your own application, **you
+have to escape free text where you output it**. This also applies to the values in error messages of the REST
+API. What to do depends on the output:
+
+| Output                                   | What to do                                                                                                                                |
+|------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| HTML, e.g. your own UI or an e-mail      | Use the text binding of your framework or template engine (e.g. `{{ }}` in Angular, `th:text` in Thymeleaf), which escapes the value.      |
+| URLs                                     | Encode the value as a URL component. Do not let free text determine the scheme or host of a link.                                         |
+| CSV or Excel exports                     | Quote the value, and make sure that values starting with `=`, `+`, `-` or `@` are not interpreted as formulas.                             |
+| Log files                                | Replace line breaks, so that a value cannot forge log entries.                                                                            |
+
+Do not escape values before you pass them to KADAI. Otherwise, the escape sequences become part of the value
+and the KADAI UI shows them, e.g. `&lt;b&gt;`.
+
 ## REST Service Security
 
 As described in [security](../core-concepts/securityAndPermissions.md),

@@ -22,4 +22,6 @@ and returns them sorted by the key of their Classification:
 GET http://localhost:8080/kadai/api/v1/tasks?state=READY&sort-by=CLASSIFICATION_KEY
 ```
 
+Free text in the responses, such as the name of a Task, is not escaped. Escape it where you output it, see [Free Text Is Untrusted](../configuration/security.md#free-text-is-untrusted).
+
 The full documentation of the REST-API can be found [here](https://kadai-io.azurewebsites.net/kadai/swagger-ui/index.html).
